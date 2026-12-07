@@ -1,0 +1,13 @@
+{
+  "name": "Synergy Tool Coda",
+  "short_name": "Coda",
+  "description": "Prendi il numero e aspetta il tuo turno",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0e3447",
+  "theme_color": "#12455f",
+  "icons": [
+    { "src": "/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

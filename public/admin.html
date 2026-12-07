@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="it" data-lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Synergy Tool Coda — Gestore</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/icon.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="admin">
+<header class="top">
+  <div class="wrap">
+    <img src="/icon.png" alt="Synergy Tool">
+    <div>
+      <h1>Synergy Tool Coda</h1>
+      <div class="sub"><span class="i">Pannello gestore</span><span class="e">Operator panel</span></div>
+    </div>
+    <div class="langsw" id="lang"><button data-l="it">IT</button><button data-l="en">EN</button></div>
+  </div>
+</header>
+
+<!-- PIN -->
+<div class="gate" id="gate">
+  <div class="card">
+    <h2><span class="i">Accesso gestore</span><span class="e">Operator login</span></h2>
+    <p class="muted"><span class="i">Inserisci il PIN.</span><span class="e">Enter the PIN.</span></p>
+    <input class="pin-in" id="pin" type="password" inputmode="numeric" placeholder="PIN" autocomplete="off">
+    <button class="btn primary" id="enter" style="margin-top:12px"><span class="i">Entra</span><span class="e">Enter</span></button>
+    <div class="msg err" id="pinErr"></div>
+  </div>
+</div>
+
+<!-- pannello -->
+<main class="wrap adminbox" id="box">
+  <div class="serve">
+    <div class="k"><span class="i">Numero chiamato</span><span class="e">Number called</span></div>
+    <div class="n none" id="serving">—</div>
+  </div>
+
+  <div class="grid2">
+    <button class="btn ok next" id="next"><span class="i">▶ Chiama il prossimo</span><span class="e">▶ Call next</span></button>
+    <button class="btn navy" id="recall">🔔 <span class="i">Richiama</span><span class="e">Re-call</span></button>
+    <button class="btn ghost" id="back">↩ <span class="i">Indietro</span><span class="e">Back</span></button>
+  </div>
+
+  <div class="statline">
+    <div class="stat"><div class="n" id="st-wait">0</div><div class="k"><span class="i">In attesa</span><span class="e">Waiting</span></div></div>
+    <div class="stat"><div class="n" id="st-served">0</div><div class="k"><span class="i">Serviti</span><span class="e">Served</span></div></div>
+    <div class="stat"><div class="n" id="st-issued">0</div><div class="k"><span class="i">Emessi</span><span class="e">Issued</span></div></div>
+  </div>
+
+  <div class="card">
+    <div class="toolbar">
+      <button class="btn warn sm" id="toggle"><span class="i">Chiudi coda</span><span class="e">Close queue</span></button>
+      <span class="sp"></span>
+      <a class="btn ghost sm" id="displayLink" href="/display" target="_blank"><span class="i">🖥 Schermo sala</span><span class="e">🖥 Room screen</span></a>
+      <a class="btn ghost sm" id="qrLink" href="/qr" target="_blank"><span class="i">📱 QR clienti</span><span class="e">📱 Client QR</span></a>
+      <button class="btn bad sm" id="reset"><span class="i">Azzera tutto</span><span class="e">Reset all</span></button>
+    </div>
+    <div class="msg ok" id="okMsg"></div>
+  </div>
+</main>
+
+<script src="/app-common.js"></script>
+<script>
+(function(){
+  'use strict';
+  var LANG = STLang.init(document.getElementById('lang'));
+  STLang.onChange(function(l){ LANG=l; render(); });
+  var $ = function(id){ return document.getElementById(id); };
+  var PIN = sessionStorage.getItem('coda_pin') || '';
+  var last = { serving:0, waiting:0, served:0, issued:0, open:true };
+
+  function post(path, body){
+    return fetch(path, { method:'POST', headers:{'Content-Type':'application/json','X-Admin-Pin':PIN}, body: JSON.stringify(body||{}) })
+      .then(function(r){ return r.json().then(function(j){ return {ok:r.ok, status:r.status, j:j}; }); });
+  }
+
+  // login
+  function tryLogin(){
+    PIN = $('pin').value.trim();
+    post('/api/admin/recall', {}).then(function(x){
+      if (x.status === 401){ $('pinErr').textContent = LANG==='en'?'Wrong PIN':'PIN errato'; $('pinErr').classList.add('show'); return; }
+      sessionStorage.setItem('coda_pin', PIN);
+      $('gate').style.display='none'; $('box').style.display='block';
+      connect();
+    }).catch(function(){ $('pinErr').textContent='Errore'; $('pinErr').classList.add('show'); });
+  }
+  $('enter').addEventListener('click', tryLogin);
+  $('pin').addEventListener('keydown', function(e){ if(e.key==='Enter') tryLogin(); });
+
+  // già loggato?
+  if (PIN){ $('gate').style.display='none'; $('box').style.display='block'; connect(); }
+
+  // azioni
+  function flash(msg){ $('okMsg').textContent = msg; $('okMsg').classList.add('show'); setTimeout(function(){ $('okMsg').classList.remove('show'); }, 1500); }
+  $('next').addEventListener('click', function(){ post('/api/admin/next').then(function(x){ if(x.j&&x.j.empty) flash(LANG==='en'?'No one waiting':'Nessuno in attesa'); }); });
+  $('recall').addEventListener('click', function(){ post('/api/admin/recall'); });
+  $('back').addEventListener('click', function(){ post('/api/admin/back'); });
+  $('toggle').addEventListener('click', function(){ post('/api/admin/open', { open: !last.open }); });
+  $('reset').addEventListener('click', function(){
+    if (!confirm(LANG==='en'?'Reset the whole queue? This clears all numbers.':'Azzerare tutta la coda? Cancella tutti i numeri.')) return;
+    post('/api/admin/reset').then(function(){ flash(LANG==='en'?'Queue reset':'Coda azzerata'); });
+  });
+
+  function render(){
+    $('serving').textContent = last.serving>0 ? last.serving : '—';
+    $('serving').classList.toggle('none', last.serving<=0);
+    $('st-wait').textContent = last.waiting;
+    $('st-served').textContent = last.served;
+    $('st-issued').textContent = last.issued;
+    $('toggle').className = 'btn sm ' + (last.open ? 'warn' : 'ok');
+    $('toggle').innerHTML = last.open
+      ? '<span class="i">Chiudi coda</span><span class="e">Close queue</span>'
+      : '<span class="i">Riapri coda</span><span class="e">Reopen queue</span>';
+  }
+  function apply(s){ last = { serving:s.serving||0, waiting:s.waiting||0, served:s.served||0, issued:s.issued||0, open:!!s.open }; render(); }
+
+  var es, lastRaw='';
+  function connect(){
+    try{
+      if (es) return;
+      es = new EventSource('/api/stream');
+      es.onmessage = function(ev){ if(ev.data===lastRaw)return; lastRaw=ev.data; try{ apply(JSON.parse(ev.data)); }catch(e){} };
+      es.onerror = function(){ try{es.close();}catch(e){} es=null; setTimeout(connect,3000); };
+    }catch(e){ setTimeout(connect,3000); }
+  }
+  setInterval(function(){ if($('box').style.display!=='none') fetch('/api/state').then(function(r){return r.json();}).then(apply).catch(function(){}); }, 15000);
+})();
+</script>
+</body>
+</html>

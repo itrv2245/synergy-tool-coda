@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="it" data-lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Synergy Tool Coda — Tabellone</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/icon.png">
+<link rel="stylesheet" href="/style.css">
+<script src="/qrcode.js"></script>
+</head>
+<body class="display">
+<div class="dhead">
+  <img src="/icon.png" alt="Synergy Tool">
+  <div>
+    <h1>Synergy Tool Coda</h1>
+    <div class="sub" id="sub">In attesa del tuo turno</div>
+  </div>
+  <div class="langsw" id="lang" style="margin-left:auto">
+    <button data-l="it">IT</button><button data-l="en">EN</button>
+  </div>
+</div>
+
+<div class="stage">
+  <div class="nowlbl"><span class="i">Ora serviamo</span><span class="e">Now serving</span></div>
+  <div class="nownum none" id="num">—</div>
+  <div class="recent" id="recent"></div>
+</div>
+
+<div class="dfoot">
+  <div class="wait"><span class="i">In attesa:</span><span class="e">Waiting:</span> <b id="wait">0</b></div>
+  <div class="qrbox" id="qrbox" style="display:none">
+    <div id="qr"></div>
+    <div class="cap"><span class="i">Inquadra per prendere il numero</span><span class="e">Scan to take a number</span></div>
+  </div>
+  <div class="muted" style="opacity:.6">synergytool.it</div>
+</div>
+
+<script src="/app-common.js"></script>
+<script>
+(function(){
+  'use strict';
+  STLang.init(document.getElementById('lang'));
+  var $ = function(id){ return document.getElementById(id); };
+  var prev = -1;
+
+  function drawQR(url){
+    try{
+      var qr = qrcode(0, 'M'); qr.addData(url); qr.make();
+      $('qr').innerHTML = qr.createSvgTag({ cellSize:4, margin:2, scalable:true });
+      $('qrbox').style.display='block';
+    }catch(e){}
+  }
+
+  function apply(s){
+    var n = s.serving||0;
+    $('num').textContent = n>0 ? n : '—';
+    $('num').classList.toggle('none', n<=0);
+    if (n>0 && n!==prev){ document.body.classList.remove('flash'); void document.body.offsetWidth; document.body.classList.add('flash'); }
+    prev = n;
+    $('wait').textContent = s.waiting||0;
+    var r = (s.recent||[]).filter(function(x){ return x!==n; }).slice(0,5);
+    $('recent').innerHTML = r.map(function(x,i){ return '<div class="r'+(i===0?' first':'')+'">'+x+'</div>'; }).join('');
+  }
+  var es, lastRaw='';
+  function connect(){
+    try{
+      es = new EventSource('/api/stream');
+      es.onmessage = function(ev){ if(ev.data===lastRaw)return; lastRaw=ev.data; try{ apply(JSON.parse(ev.data)); }catch(e){} };
+      es.onerror = function(){ try{es.close();}catch(e){} setTimeout(connect,3000); };
+    }catch(e){ setTimeout(connect,3000); }
+  }
+  connect();
+  setInterval(function(){ fetch('/api/state').then(function(r){return r.json();}).then(apply).catch(function(){}); }, 15000);
+
+  fetch('/api/info').then(function(r){return r.json();}).then(function(j){
+    var base = j.publicUrl || (location.origin + '/');
+    drawQR(base);
+  }).catch(function(){ drawQR(location.origin + '/'); });
+})();
+</script>
+</body>
+</html>

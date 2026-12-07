@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="it" data-lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Synergy Tool Coda</title>
+<meta name="theme-color" content="#12455f">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <img src="/icon.png" alt="Synergy Tool">
+    <div>
+      <h1>Synergy Tool Coda</h1>
+      <div class="sub"><span class="i">Prendi il numero e aspetta il tuo turno</span><span class="e">Take a number and wait for your turn</span></div>
+    </div>
+    <div class="langsw" id="lang">
+      <button data-l="it">IT</button><button data-l="en">EN</button>
+    </div>
+  </div>
+</header>
+
+<div class="now">
+  <div class="lbl"><span class="i">Ora serviamo</span><span class="e">Now serving</span></div>
+  <div class="num none" id="serving">—</div>
+</div>
+
+<main class="wrap" id="app">
+
+  <!-- stato: nessun numero ancora -->
+  <section class="card" id="takeCard">
+    <h2><span class="i">Il tuo turno</span><span class="e">Your turn</span></h2>
+    <p class="muted" id="takeHint"><span class="i">Tocca il pulsante per ritirare il tuo numero.</span><span class="e">Tap the button to get your number.</span></p>
+    <button class="btn primary" id="takeBtn"><span class="i">Prendi il numero</span><span class="e">Take a number</span></button>
+    <div class="closed" id="closedBox" style="display:none"><span class="i">La coda è chiusa in questo momento.</span><span class="e">The queue is closed right now.</span></div>
+    <div class="msg err" id="takeErr"></div>
+  </section>
+
+  <!-- stato: ho il mio biglietto -->
+  <section class="card" id="myCard" style="display:none">
+    <div class="ticket">
+      <div class="lbl"><span class="i">Il tuo numero</span><span class="e">Your number</span></div>
+      <div class="big" id="myNum">—</div>
+      <div class="pos" id="posLine"></div>
+      <div class="willcall muted" id="willCall"></div>
+    </div>
+    <div class="your-turn" id="turnBox">
+      <span class="i">È IL TUO TURNO — vai allo sportello</span><span class="e">IT’S YOUR TURN — go to the desk</span>
+    </div>
+    <div class="pushline" id="pushLine" style="display:none">
+      <span class="i">💤 Vuoi l’avviso anche a schermo spento? </span><span class="e">💤 Want an alert even with the screen off? </span>
+      <a id="pushEnable"><span class="i">Attiva notifiche</span><span class="e">Enable notifications</span></a>
+    </div>
+    <div class="toolbar">
+      <button class="btn ghost sm" id="muteBtn">🔔 <span class="i">Suono: ON</span><span class="e">Sound: ON</span></button>
+      <span class="sp"></span>
+      <button class="btn bad sm" id="forgetBtn"><span class="i">Annulla numero</span><span class="e">Cancel number</span></button>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <div class="i">App gratuita del progetto <a href="https://synergytool.it" target="_blank" rel="noopener">Synergy Tool</a></div>
+    <div class="e">Free app from the <a href="https://synergytool.it" target="_blank" rel="noopener">Synergy Tool</a> project</div>
+    <div id="donate" style="margin-top:6px"></div>
+  </footer>
+</main>
+
+<script src="/app-common.js"></script>
+<script>
+(function(){
+  'use strict';
+  var LANG = STLang.init(document.getElementById('lang'));
+  STLang.onChange(function(l){ LANG = l; render(); });
+
+  var serving = 0, issued = 0, callTs = 0, open = true;
+  var myNum = parseInt(localStorage.getItem('coda_num') || '0', 10) || 0;
+  var soundOn = localStorage.getItem('coda_sound') !== '0';
+  var lastPlayed = 0;
+  var PUSH_VAPID = '';
+
+  var $ = function(id){ return document.getElementById(id); };
+
+  // ---- avviso sonoro + vibrazione ----
+  var actx = null;
+  function beep(){
+    if (!soundOn) return;
+    try {
+      actx = actx || new (window.AudioContext||window.webkitAudioContext)();
+      if (actx.state === 'suspended') actx.resume();
+      var seq = [0, .18, .36];
+      seq.forEach(function(t){
+        var o = actx.createOscillator(), g = actx.createGain();
+        o.type='sine'; o.frequency.value = 880; o.connect(g); g.connect(actx.destination);
+        var s = actx.currentTime + t;
+        g.gain.setValueAtTime(0.0001, s); g.gain.exponentialRampToValueAtTime(0.4, s+0.03);
+        g.gain.exponentialRampToValueAtTime(0.0001, s+0.16);
+        o.start(s); o.stop(s+0.18);
+      });
+    } catch(e){}
+    try { if (navigator.vibrate) navigator.vibrate([250,120,250,120,400]); } catch(e){}
+  }
+  // sblocca l'audio al primo tocco (richiesto dai browser mobili)
+  function unlockAudio(){ try{ actx = actx || new (window.AudioContext||window.webkitAudioContext)(); if(actx.state==='suspended') actx.resume(); }catch(e){} }
+  document.addEventListener('click', unlockAudio, { once:true });
+
+  // ---- render ----
+  function render(){
+    // reset lato server (azzerato): il mio numero non è più valido
+    if (myNum && issued < myNum) { clearMine(); }
+
+    $('serving').textContent = serving > 0 ? serving : '—';
+    $('serving').classList.toggle('none', serving <= 0);
+
+    var hasMine = !!myNum;
+    $('takeCard').style.display = hasMine ? 'none' : 'block';
+    $('myCard').style.display = hasMine ? 'block' : 'none';
+
+    // card "prendi numero"
+    $('takeBtn').style.display = open ? 'inline-flex' : 'none';
+    $('closedBox').style.display = open ? 'none' : 'block';
+
+    document.body.classList.remove('is-turn','passed');
+    if (hasMine){
+      $('myNum').textContent = myNum;
+      var ahead = myNum - serving - 1;
+      if (serving === myNum){
+        document.body.classList.add('is-turn');
+        if (callTs && callTs !== lastPlayed){ lastPlayed = callTs; beep(); }
+      } else if (serving > myNum){
+        document.body.classList.add('passed');
+        $('posLine').innerHTML = LANG==='en' ? 'Your turn has passed.' : 'Il tuo turno è passato.';
+        $('willCall').innerHTML = LANG==='en'
+          ? 'If you still need service, take a new number.'
+          : 'Se ti serve ancora, prendi un nuovo numero.';
+        showForgetAsNew(true);
+      } else {
+        if (ahead <= 0){
+          $('posLine').innerHTML = LANG==='en' ? '<b>You’re next!</b>' : '<b>Sei il prossimo!</b>';
+        } else {
+          $('posLine').innerHTML = LANG==='en'
+            ? 'People ahead of you: <b>'+ahead+'</b>'
+            : 'Persone prima di te: <b>'+ahead+'</b>';
+        }
+        $('willCall').textContent = '';
+        showForgetAsNew(false);
+      }
+    }
+    renderDonate();
+  }
+  function showForgetAsNew(isNew){
+    var b = $('forgetBtn');
+    b.innerHTML = isNew
+      ? (LANG==='en' ? 'Take a new number' : 'Prendi un nuovo numero')
+      : (LANG==='en' ? 'Cancel number' : 'Annulla numero');
+    b.className = 'btn sm ' + (isNew ? 'teal' : 'bad');
+  }
+
+  var donateUrl = '';
+  function renderDonate(){
+    if (!donateUrl){ $('donate').innerHTML=''; return; }
+    $('donate').innerHTML = '<a href="'+donateUrl+'" target="_blank" rel="noopener">'+(LANG==='en'?'☕ Support the project':'☕ Offri un caffè al progetto')+'</a>';
+  }
+
+  // ---- azioni ----
+  function clearMine(){ myNum = 0; localStorage.removeItem('coda_num'); lastPlayed = 0; }
+
+  $('takeBtn').addEventListener('click', function(){
+    unlockAudio();
+    $('takeErr').classList.remove('show');
+    $('takeBtn').disabled = true;
+    fetch('/api/take', { method:'POST' }).then(function(r){ return r.json().then(function(j){ return {ok:r.ok, j:j}; }); })
+      .then(function(x){
+        $('takeBtn').disabled = false;
+        if (!x.ok){ $('takeErr').textContent = x.j.error || 'Errore'; $('takeErr').classList.add('show'); return; }
+        myNum = x.j.number; localStorage.setItem('coda_num', String(myNum)); lastPlayed = 0;
+        ensurePush(true);
+        render();
+      }).catch(function(){ $('takeBtn').disabled=false; $('takeErr').textContent='Connessione assente'; $('takeErr').classList.add('show'); });
+  });
+  $('forgetBtn').addEventListener('click', function(){
+    if (document.body.classList.contains('passed')){ clearMine(); $('takeBtn').click(); }
+    else { clearMine(); render(); }
+  });
+  $('muteBtn').addEventListener('click', function(){
+    soundOn = !soundOn; localStorage.setItem('coda_sound', soundOn ? '1':'0');
+    $('muteBtn').innerHTML = soundOn ? ('🔔 '+(LANG==='en'?'Sound: ON':'Suono: ON')) : ('🔕 '+(LANG==='en'?'Sound: OFF':'Suono: OFF'));
+    if (soundOn) unlockAudio();
+  });
+
+  // ---- notifiche push (opzionali, solo online/HTTPS) ----
+  function urlB64ToU8(b){ var pad='='.repeat((4-b.length%4)%4); var s=(b+pad).replace(/-/g,'+').replace(/_/g,'/'); var raw=atob(s); var a=new Uint8Array(raw.length); for(var i=0;i<raw.length;i++)a[i]=raw.charCodeAt(i); return a; }
+  async function ensurePush(canPrompt){
+    try{
+      if (!PUSH_VAPID || !myNum) return;
+      if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return;
+      var perm = Notification.permission;
+      if (perm === 'denied') return;
+      if (perm === 'default'){ if (!canPrompt) return; perm = await Notification.requestPermission(); if (perm !== 'granted') return; }
+      var reg = await navigator.serviceWorker.ready;
+      var sub = await reg.pushManager.getSubscription();
+      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey: urlB64ToU8(PUSH_VAPID) });
+      await fetch('/api/subscribe', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ subscription: sub, ids:[String(myNum)], lang: LANG }) });
+    }catch(e){}
+  }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(function(){});
+  $('pushEnable').addEventListener('click', function(){ ensurePush(true); });
+
+  // ---- tempo reale ----
+  function apply(s){
+    serving = s.serving||0; issued = s.issued||0; callTs = s.callTs||0; open = !!s.open;
+    render();
+  }
+  var es, lastRaw='';
+  function connect(){
+    try{
+      es = new EventSource('/api/stream');
+      es.onmessage = function(ev){ if (ev.data===lastRaw) return; lastRaw=ev.data; try{ apply(JSON.parse(ev.data)); }catch(e){} };
+      es.onerror = function(){ try{es.close();}catch(e){} setTimeout(connect, 3000); };
+    }catch(e){ setTimeout(connect, 3000); }
+  }
+  connect();
+  // riserva: controllo periodico
+  setInterval(function(){ fetch('/api/state').then(function(r){return r.json();}).then(apply).catch(function(){}); }, 15000);
+
+  fetch('/api/info').then(function(r){return r.json();}).then(function(j){
+    PUSH_VAPID = j.vapidPublicKey || '';
+    donateUrl = j.donateUrl || ''; renderDonate();
+    $('pushLine').style.display = PUSH_VAPID ? 'block' : 'none';
+    if (PUSH_VAPID && myNum && 'Notification' in window && Notification.permission==='granted') ensurePush(false);
+  }).catch(function(){});
+
+  render();
+})();
+</script>
+</body>
+</html>

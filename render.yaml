@@ -1,0 +1,17 @@
+# Configurazione per il pulsante "Deploy to Render" (piano gratuito)
+services:
+  - type: web
+    name: synergy-tool-coda
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm install
+    startCommand: node server.js
+    envVars:
+      - key: ADMIN_PIN
+        sync: false
+      # Notifiche push (facoltative): aggiungi queste due se vuoi l'avviso a schermo spento
+      # - key: VAPID_PUBLIC
+      #   sync: false
+      # - key: VAPID_PRIVATE
+      #   sync: false

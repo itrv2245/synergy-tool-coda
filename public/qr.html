@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QR - Synergy Tool Coda</title>
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/png" href="/icon.png">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; font-family: system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+         background: #fff; color: #12455f; text-align: center; padding: 24px; }
+  h1 { font-size: clamp(28px, 5vw, 56px); margin: 0 0 6px; }
+  p { font-size: clamp(16px, 2.4vw, 26px); margin: 0 0 18px; color: #4b6472; }
+  #qr svg { width: min(70vh, 80vw); height: auto; display: block; margin: 0 auto; }
+  .url { font-family: ui-monospace, Consolas, monospace; font-size: clamp(18px, 2.6vw, 30px); font-weight: 700; margin-top: 14px; color:#1a7e94; }
+  .wifi { margin-top: 10px; font-size: clamp(14px, 1.8vw, 20px); color: #4b6472; }
+  .tools { position: fixed; top: 12px; right: 12px; display: flex; gap: 8px; }
+  .tools button { font: inherit; padding: 8px 14px; border-radius: 10px; border: 1px solid #cfe0e6; background: #eef6f8; cursor: pointer; }
+  @media print { .tools { display: none; } }
+</style>
+</head>
+<body>
+<div class="tools"><button onclick="window.print()" data-i18n="print">🖨 Stampa</button><button onclick="document.documentElement.requestFullscreen && document.documentElement.requestFullscreen()" data-i18n="fullscreen">⛶ Schermo intero</button></div>
+<main>
+  <h1 data-i18n="title">🎫 Prendi il numero</h1>
+  <p data-i18n="invite">Inquadra il QR per ritirare il tuo numero</p>
+  <div id="qr"></div>
+  <div class="url" id="url"></div>
+  <div class="wifi" data-i18n="wifi">Collegati prima al Wi‑Fi del locale</div>
+</main>
+<script src="/qrcode.js"></script>
+<script>
+var LANG = String(navigator.language || navigator.userLanguage || 'en').toLowerCase().indexOf('it') === 0 ? 'it' : 'en';
+document.documentElement.lang = LANG;
+var D = {
+  it: { print: '🖨 Stampa', fullscreen: '⛶ Schermo intero', title: '🎫 Prendi il numero',
+    invite: 'Inquadra il QR per ritirare il tuo numero', wifi: 'Collegati prima al Wi‑Fi del locale',
+    mobile: 'Funziona anche con i dati mobili', no_network: 'Nessuna rete trovata: collega il PC al Wi-Fi e riavvia il programma.' },
+  en: { print: '🖨 Print', fullscreen: '⛶ Fullscreen', title: '🎫 Take a number',
+    invite: 'Scan the QR to get your number', wifi: "Connect to the venue's Wi‑Fi first",
+    mobile: 'Works with mobile data too', no_network: 'No network found: connect the PC to Wi-Fi and restart the program.' }
+};
+var T = function (k) { return (D[LANG] && D[LANG][k] != null) ? D[LANG][k] : D.en[k]; };
+document.querySelectorAll('[data-i18n]').forEach(function (el) { var v = T(el.dataset.i18n); if (v != null) el.textContent = v; });
+(async function () {
+  const params = new URLSearchParams(location.search);
+  let ip = params.get('ip'); let port = location.port || '80'; let url = '';
+  if (!ip) {
+    try {
+      const j = await (await fetch('/api/info')).json();
+      port = String(j.port);
+      if (j.publicUrl) { url = j.publicUrl; document.querySelector('.wifi').textContent = T('mobile'); }
+      const local = /^(localhost|127\.)/.test(location.hostname);
+      ip = !local ? location.hostname : (j.addresses[0] && j.addresses[0].ip);
+    } catch (e) {}
+  }
+  if (!ip && !url) { document.getElementById('url').textContent = T('no_network'); return; }
+  if (!url) url = 'http://' + ip + ':' + port + '/';
+  const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
+  document.getElementById('qr').innerHTML = qr.createSvgTag({ cellSize: 10, margin: 2, scalable: true });
+  document.getElementById('url').textContent = url;
+})();
+</script>
+</body>
+</html>
