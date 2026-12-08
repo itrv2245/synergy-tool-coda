@@ -9,7 +9,7 @@ const os = require('os');
 const crypto = require('crypto');
 
 const PORT = parseInt(process.env.PORT, 10) || 3000;
-const VERSION = '1.0';
+const VERSION = '1.10';
 const DONATE_URL = String(process.env.DONATE_URL || 'https://paypal.me/RenatoSynergyTool').trim();
 const DEFAULT_PIN = '1234';
 const ADMIN_PIN = String(process.env.ADMIN_PIN || DEFAULT_PIN);

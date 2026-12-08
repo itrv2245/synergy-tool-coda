@@ -1,7 +1,15 @@
 # 🎫 Synergy Tool Coda
 
+![Versione](https://img.shields.io/badge/versione-1.10-2a9db5) ![Licenza](https://img.shields.io/badge/licenza-MIT-12455f) ![Gratis](https://img.shields.io/badge/prezzo-gratis-2fd27f)
+
 Gestione code **"prendi il numero"** in tempo reale per negozi, uffici, studi, sportelli.
 Il cliente ritira il numero dal proprio telefono (via QR), lo schermo in sala mostra il numero chiamato, e il gestore chiama i numeri con un clic. Gratis e open source, parte del progetto **[Synergy Tool](https://synergytool.it)**.
+
+## Screenshot
+
+| Cliente (telefono) | Gestore | Tabellone in sala |
+|:---:|:---:|:---:|
+| ![Cliente](screenshots/cliente.png) | ![Gestore](screenshots/gestore.png) | ![Tabellone](screenshots/tabellone.png) |
 
 ## Come funziona
 - **Cliente** → inquadra il QR, tocca *Prendi il numero*, vede quanti sono davanti a lui e riceve l'avviso quando è il suo turno (suono + vibrazione; notifica anche a schermo spento nella versione online).

@@ -1,6 +1,6 @@
 {
   "name": "synergy-tool-coda",
-  "version": "1.0.0",
+  "version": "1.10.0",
   "description": "Synergy Tool Coda - gestione code \"prendi il numero\" in tempo reale",
   "main": "server.js",
   "scripts": {
